@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ETF 投資組合監控</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
+<style>
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:#f4f6f9; color:#1a202c; font-family:-apple-system,'Segoe UI',Arial,sans-serif; min-height:100vh; }
+
+/* Header */
+.header { background:#fff; border-bottom:1px solid #e8ecf0; padding:14px 24px; position:sticky; top:0; z-index:100; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+.header-inner { max-width:1100px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+.logo { display:flex; align-items:center; gap:12px; }
+.logo-icon { width:36px; height:36px; background:linear-gradient(135deg,#1e56c0,#4f9cf9); border-radius:9px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:17px; font-weight:700; }
+.logo-text { font-size:16px; font-weight:700; color:#1a202c; }
+.logo-sub { font-size:11px; color:#8896a5; margin-top:1px; }
+.header-right { display:flex; align-items:center; gap:8px; }
+.last-update { font-size:12px; color:#8896a5; background:#f4f6f9; padding:4px 10px; border-radius:6px; }
+.btn { border:none; padding:8px 16px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600; transition:all .15s; display:inline-flex; align-items:center; gap:6px; }
+.btn-primary { background:#1e56c0; color:#fff; }
+.btn-primary:hover { background:#1a4aaa; }
+.btn-ghost { background:#f4f6f9; color:#4a5568; border:1px solid #e8ecf0; }
+.btn-ghost:hover { background:#e8ecf0; }
+.btn:disabled { opacity:.6; cursor:not-allowed; }
+
+/* Nav Tabs */
+.nav-tabs { display:flex; border-bottom:1px solid #e8ecf0; background:#fff; }
+.nav-tab { padding:12px 20px; font-size:13px; font-weight:600; color:#8896a5; cursor:pointer; border-bottom:2px solid transparent; transition:all .15s; }
+.nav-tab.active { color:#1e56c0; border-bottom-color:#1e56c0; }
+
+/* Main */
+.main { max-width:1100px; margin:0 auto; padding:24px 20px; }
+.page { display:none; } .page.active { display:block; }
+
+/* Alert Banner */
+.alert-banner { background:#fff5f5; border:1px solid #feb2b2; border-radius:10px; padding:12px 18px; margin-bottom:20px; display:none; align-items:center; gap:10px; flex-wrap:wrap; }
+.alert-banner.show { display:flex; }
+.alert-dot { width:8px; height:8px; background:#e53e3e; border-radius:50%; animation:pulse 1.5s infinite; flex-shrink:0; }
+@keyframes pulse { 0%,100%{opacity:1}50%{opacity:.4} }
+
+/* KPI */
+.kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px; }
+.kpi-card { background:#fff; border:1px solid #e8ecf0; border-radius:12px; padding:18px 20px; position:relative; overflow:hidden; }
+.kpi-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; }
+.kpi-card.c-blue::before  { background:linear-gradient(90deg,#1e56c0,#4f9cf9); }
+.kpi-card.c-green::before { background:linear-gradient(90deg,#38a169,#68d391); }
+.kpi-card.c-red::before   { background:linear-gradient(90deg,#e53e3e,#fc8181); }
+.kpi-card.c-amber::before { background:linear-gradient(90deg,#d69e2e,#f6e05e); }
+.kpi-label { font-size:11px; color:#8896a5; text-transform:uppercase; letter-spacing:.8px; margin-bottom:8px; font-weight:600; }
+.kpi-value { font-size:26px; font-weight:700; letter-spacing:-.5px; }
+.kpi-sub { font-size:12px; color:#8896a5; margin-top:4px; }
+.up { color:#38a169; } .down { color:#e53e3e; } .blue { color:#1e56c0; }
+
+/* Section */
+.section { background:#fff; border:1px solid #e8ecf0; border-radius:12px; padding:22px 24px; margin-bottom:20px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+.section-title { font-size:14px; font-weight:700; color:#1a202c; display:flex; align-items:center; gap:8px; margin-bottom:18px; }
+.stitle-dot { width:4px; height:16px; background:#1e56c0; border-radius:2px; }
+
+/* Chart tabs */
+.chart-tabs { display:flex; gap:4px; background:#f4f6f9; padding:4px; border-radius:8px; width:fit-content; margin-bottom:18px; }
+.chart-tab { padding:6px 16px; border-radius:6px; font-size:12px; font-weight:600; cursor:pointer; border:none; color:#8896a5; background:transparent; transition:all .15s; white-space:nowrap; }
+.chart-tab.active { background:#fff; color:#1e56c0; box-shadow:0 1px 3px rgba(0,0,0,.1); }
+.chart-wrap { position:relative; height:240px; }
+
+/* Table */
+.dtable { width:100%; border-collapse:collapse; font-size:13px; }
+.dtable th { padding:9px 14px; text-align:right; color:#8896a5; font-weight:600; border-bottom:2px solid #f0f3f7; font-size:11px; text-transform:uppercase; letter-spacing:.5px; }
+.dtable th:first-child { text-align:left; }
+.dtable td { padding:13px 14px; text-align:right; border-bottom:1px solid #f4f6f9; vertical-align:middle; }
+.dtable td:first-child { text-align:left; }
+.dtable tr:last-child td { border-bottom:none; }
+.dtable tr.alert-row td { background:#fffbf0; }
+.dtable tr:hover td { background:#f8fafc; }
+
+.etf-badge { display:inline-block; background:#ebf4ff; color:#1e56c0; font-size:14px; font-weight:800; padding:4px 0; border-radius:6px; width:72px; text-align:center; }
+.etf-sub { font-size:11px; color:#8896a5; margin-top:3px; }
+.tag { display:inline-block; font-size:10px; padding:2px 7px; border-radius:4px; margin-top:3px; font-weight:600; }
+.tag-warn { background:#fef3c7; color:#d97706; }
+.tag-drop { background:#fee2e2; color:#e53e3e; }
+
+/* Alloc */
+.alloc-section { margin-top:22px; padding-top:20px; border-top:1px solid #f0f3f7; }
+.alloc-row { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
+.alloc-tag { font-size:11px; color:#8896a5; width:42px; flex-shrink:0; font-weight:600; }
+.alloc-bar { flex:1; display:flex; border-radius:6px; overflow:hidden; height:22px; }
+.alloc-seg { height:100%; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; color:rgba(255,255,255,.95); min-width:28px; }
+.alloc-legend { display:flex; flex-wrap:wrap; gap:14px; margin-top:10px; }
+.legend-item { display:flex; align-items:center; gap:5px; font-size:11px; color:#8896a5; }
+.legend-dot { width:9px; height:9px; border-radius:2px; flex-shrink:0; }
+
+/* AI */
+.ai-section { background:linear-gradient(135deg,#eef4ff 0%,#f5f0ff 100%); border:1px solid #c3d5f8; border-radius:12px; padding:22px 24px; margin-bottom:20px; }
+.ai-header { display:flex; align-items:center; gap:12px; margin-bottom:18px; flex-wrap:wrap; }
+.ai-icon { width:36px; height:36px; background:linear-gradient(135deg,#1e56c0,#7c3aed); border-radius:9px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:16px; flex-shrink:0; }
+.ai-title { font-size:14px; font-weight:700; color:#1a202c; }
+.ai-sub { font-size:11px; color:#8896a5; margin-top:2px; }
+.btn-ai { background:linear-gradient(135deg,#1e56c0,#7c3aed); color:#fff; }
+.btn-ai:hover { opacity:.88; }
+.ai-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:12px 0; }
+.ai-card { background:#fff; border:1px solid #e8ecf0; border-radius:8px; padding:13px; }
+.ai-badge { display:inline-block; font-size:10px; font-weight:700; padding:2px 8px; border-radius:4px; margin-bottom:8px; }
+.b-buy { background:#d1fae5; color:#065f46; }
+.b-sell { background:#fef3c7; color:#92400e; }
+.b-hold { background:#f3f4f6; color:#6b7280; }
+.ai-sym { font-size:15px; font-weight:800; color:#1e56c0; }
+.ai-name-s { font-size:11px; color:#8896a5; margin-bottom:6px; }
+.ai-detail { font-size:12px; color:#4a5568; line-height:1.5; }
+.ai-amt { font-size:12px; font-weight:700; margin-top:6px; }
+.new-etf-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:12px 0; }
+.new-etf-card { background:#fff; border:1px solid #e8ecf0; border-radius:8px; padding:13px; border-top:3px solid #7c3aed; }
+
+/* Settings */
+.settings-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+.field-group { margin-bottom:18px; }
+.field-label { font-size:13px; font-weight:600; color:#2d3748; margin-bottom:6px; display:block; }
+.field-sub { font-size:11px; color:#8896a5; margin-bottom:8px; }
+.field-input { width:100%; padding:10px 12px; border:1px solid #e2e8f0; border-radius:8px; font-size:14px; color:#1a202c; background:#fff; transition:border .15s; }
+.field-input:focus { outline:none; border-color:#1e56c0; box-shadow:0 0 0 3px rgba(30,86,192,.1); }
+.settings-section { background:#fff; border:1px solid #e8ecf0; border-radius:12px; padding:22px 24px; margin-bottom:20px; }
+.save-banner { display:none; background:#f0fff4; border:1px solid #9ae6b4; border-radius:8px; padding:10px 16px; font-size:13px; color:#276749; font-weight:600; margin-bottom:16px; align-items:center; gap:8px; }
+.save-banner.show { display:flex; }
+.api-key-wrap { position:relative; }
+.api-key-wrap input { padding-right:44px; }
+.eye-btn { position:absolute; right:12px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:16px; color:#8896a5; }
+
+/* Loading */
+.loading-overlay { position:fixed; inset:0; background:rgba(255,255,255,.88); display:flex; align-items:center; justify-content:center; z-index:1000; backdrop-filter:blur(3px); }
+.loading-box { background:#fff; border:1px solid #e8ecf0; border-radius:16px; padding:36px 52px; text-align:center; box-shadow:0 8px 32px rgba(0,0,0,.08); }
+.loading-spinner { width:40px; height:40px; border:3px solid #e8ecf0; border-top-color:#1e56c0; border-radius:50%; animation:spin .8s linear infinite; margin:0 auto 16px; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.loading-text { font-size:14px; color:#8896a5; font-weight:500; }
+
+/* Mobile */
+.mobile-cards { display:none; }
+@media (max-width:700px) {
+  .kpi-grid { grid-template-columns:repeat(2,1fr); gap:10px; }
+  .kpi-value { font-size:20px; }
+  .main { padding:14px 12px; }
+  .section, .ai-section, .settings-section { padding:16px 14px; }
+  .header { padding:10px 14px; }
+  .last-update { display:none; }
+  .chart-tabs { overflow-x:auto; flex-wrap:nowrap; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .chart-tabs::-webkit-scrollbar { display:none; }
+  .chart-wrap { height:200px; }
+  .dtable { display:none; }
+  .mobile-cards { display:block; }
+  .ai-cards, .new-etf-cards { grid-template-columns:1fr; }
+  .settings-grid { grid-template-columns:1fr; }
+}
+.h-card { background:#f8fafc; border:1px solid #e8ecf0; border-radius:10px; padding:14px; margin-bottom:10px; }
+.h-card.alert { border-color:#fbd38d; background:#fffbf0; }
+.h-card-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+.h-stat { background:#fff; border:1px solid #e8ecf0; border-radius:7px; padding:9px 10px; }
+.h-stat-l { font-size:10px; color:#8896a5; margin-bottom:3px; font-weight:600; text-transform:uppercase; }
+.h-stat-v { font-size:14px; font-weight:700; }
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-box">
+    <div class="loading-spinner"></div>
+    <div class="loading-text" id="loadingText">正在載入設定...</div>
+  </div>
+</div>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">E</div>
+      <div>
+        <div class="logo-text">ETF 投資組合監控</div>
+        <div class="logo-sub">玉山證券 · 即時監控</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="last-update" id="lastUpdate">尚未更新</div>
+      <button class="btn btn-ghost" onclick="showPage('settings')">⚙ 設定</button>
+      <button class="btn btn-primary" id="refreshBtn" onclick="loadData()">⟳ 更新報價</button>
+    </div>
+  </div>
+</div>
+
+<!-- Nav -->
+<div class="nav-tabs">
+  <div class="nav-tab active" onclick="showPage('dashboard',this)">📊 儀表板</div>
+  <div class="nav-tab" onclick="showPage('settings',this)">⚙ 設定</div>
+</div>
+
+<div class="main">
+
+  <!-- ── 儀表板 ── -->
+  <div class="page active" id="page-dashboard">
+
+    <!-- No config warning -->
+    <div id="noConfigWarn" style="display:none;background:#fff8f0;border:1px solid #fbd38d;border-radius:10px;padding:16px 20px;margin-bottom:20px;font-size:14px;color:#7b341e">
+      ⚠ 尚未設定資料來源。請先到「⚙ 設定」填入 Google Sheet API URL 和 Anthropic Key。
+    </div>
+
+    <!-- Alert Banner -->
+    <div class="alert-banner" id="alertBanner">
+      <div class="alert-dot"></div>
+      <span style="font-size:13px;font-weight:700;color:#c53030">警示</span>
+      <span style="font-size:13px;color:#e53e3e" id="alertItems"></span>
+    </div>
+
+    <!-- KPIs -->
+    <div class="kpi-grid">
+      <div class="kpi-card c-blue"><div class="kpi-label">總市值</div><div class="kpi-value blue" id="kpiTotal">—</div><div class="kpi-sub">台幣</div></div>
+      <div class="kpi-card c-green"><div class="kpi-label">累積損益</div><div class="kpi-value" id="kpiReturn">—</div><div class="kpi-sub" id="kpiReturnAmt">—</div></div>
+      <div class="kpi-card c-red"><div class="kpi-label">今日變化</div><div class="kpi-value" id="kpiToday">—</div><div class="kpi-sub" id="kpiTodayAmt">—</div></div>
+      <div class="kpi-card c-amber"><div class="kpi-label">警示狀態</div><div class="kpi-value" id="kpiAlert">—</div><div class="kpi-sub" id="kpiAlertSub">—</div></div>
+    </div>
+
+    <!-- Charts -->
+    <div class="section">
+      <div class="section-title"><div class="stitle-dot"></div>趨勢圖</div>
+      <div class="chart-tabs">
+        <button class="chart-tab active" onclick="switchChart('week',this)">近5日 週趨勢</button>
+        <button class="chart-tab" onclick="switchChart('month',this)">近30日 月趨勢</button>
+        <button class="chart-tab" onclick="switchChart('etf',this)">個別 ETF 走勢</button>
+      </div>
+      <div class="chart-wrap"><canvas id="mainChart"></canvas></div>
+    </div>
+
+    <!-- Holdings -->
+    <div class="section">
+      <div class="section-title"><div class="stitle-dot"></div>持倉明細</div>
+      <table class="dtable">
+        <thead><tr><th>ETF</th><th>現價</th><th>今日</th><th>損益</th><th>市值</th><th>配置</th><th>偏離</th></tr></thead>
+        <tbody id="holdingsBody"></tbody>
+      </table>
+      <div class="mobile-cards" id="holdingCards"></div>
+      <div class="alloc-section">
+        <div style="font-size:12px;font-weight:600;color:#8896a5;text-transform:uppercase;letter-spacing:.6px;margin-bottom:12px">配置比例對照</div>
+        <div class="alloc-row"><div class="alloc-tag">實際</div><div class="alloc-bar" id="actualBar"></div></div>
+        <div class="alloc-row"><div class="alloc-tag">目標</div><div class="alloc-bar" id="targetBar"></div></div>
+        <div class="alloc-legend" id="allocLegend"></div>
+      </div>
+    </div>
+
+    <!-- AI -->
+    <div class="ai-section">
+      <div class="ai-header">
+        <div class="ai-icon">✦</div>
+        <div style="flex:1">
+          <div class="ai-title">AI 投資組合分析</div>
+          <div class="ai-sub" id="aiSub">點擊執行，獲取再平衡建議與新標的推薦</div>
+        </div>
+        <button class="btn btn-ai" id="aiBtn" onclick="runAI()">✦ 執行 AI 分析</button>
+      </div>
+      <div id="aiContent">
+        <div style="text-align:center;padding:20px 0;color:#8896a5;font-size:14px">點擊「執行 AI 分析」獲取今日投資評估</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── 設定頁 ── -->
+  <div class="page" id="page-settings">
+    <div class="save-banner" id="saveBanner">✓ 設定已儲存！</div>
+
+    <div class="settings-section">
+      <div class="section-title"><div class="stitle-dot"></div>資料來源設定</div>
+
+      <div class="field-group">
+        <label class="field-label">Google Sheet API URL</label>
+        <div class="field-sub">從 Apps Script 部署的 Web App URL（格式：https://script.google.com/macros/s/.../exec）</div>
+        <input class="field-input" id="sheetUrl" type="text" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
+      </div>
+
+      <div class="field-group">
+        <label class="field-label">Anthropic API Key</label>
+        <div class="field-sub">用於 AI 分析功能（儲存在本機瀏覽器，不會上傳）</div>
+        <div class="api-key-wrap">
+          <input class="field-input" id="anthropicKey" type="password" placeholder="sk-ant-api03-...">
+          <button class="eye-btn" onclick="toggleKey()">👁</button>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="saveSettings()" style="margin-top:4px">💾 儲存設定</button>
+    </div>
+
+    <div class="settings-section">
+      <div class="section-title"><div class="stitle-dot"></div>警示門檻設定</div>
+      <div class="settings-grid">
+        <div class="field-group">
+          <label class="field-label">再平衡門檻（%）</label>
+          <div class="field-sub">持倉偏離目標比例超過此值時警示</div>
+          <input class="field-input" id="rebalThreshold" type="number" value="5" min="1" max="30">
+        </div>
+        <div class="field-group">
+          <label class="field-label">跌幅警示門檻（%）</label>
+          <div class="field-sub">單日跌幅超過此值時警示</div>
+          <input class="field-input" id="dropThreshold" type="number" value="5" min="1" max="20">
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="saveSettings()">💾 儲存設定</button>
+    </div>
+
+    <div class="settings-section">
+      <div class="section-title"><div class="stitle-dot"></div>Apps Script 設定教學</div>
+      <div style="font-size:13px;color:#4a5568;line-height:1.9">
+        <b>Step 1</b>：在你的 ETF Monitor Apps Script 專案，點左側「+」新增檔案，命名 <code style="background:#f4f6f9;padding:1px 6px;border-radius:4px">api</code><br>
+        <b>Step 2</b>：貼入以下程式碼：<br>
+        <pre style="background:#f4f6f9;border-radius:8px;padding:14px;margin:10px 0;font-size:12px;overflow-x:auto">function doGet(e) {
+  const CONFIG = loadConfig();
+  const output = {
+    holdings: CONFIG.holdings.map(h => ({
+      symbol: h.displaySymbol, name: h.name,
+      shares: h.shares, costPrice: h.costPrice,
+      targetWeight: h.targetWeight
+    })),
+    settings: {
+      rebalanceThreshold: CONFIG.rebalanceThreshold,
+      dropThreshold: CONFIG.dropThreshold
+    }
+  };
+  return ContentService
+    .createTextOutput(JSON.stringify(output))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+        <b>Step 3</b>：右上角「部署」→「新增部署作業」→ 類型選「網頁應用程式」<br>
+        <b>Step 4</b>：執行身分選「我」，存取權選「所有人」→「部署」<br>
+        <b>Step 5</b>：複製 Web App URL 貼到上方欄位
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const COLORS = ["#1e56c0","#7c3aed","#059669","#d97706","#e53e3e","#0891b2"];
+let chartInst = null, chartType = "week";
+let portfolio = [], histData = {}, holdings = [];
+let CFG = { rebalThreshold:5, dropThreshold:5 };
+
+// ── Settings ───────────────────────────────────────────────────
+function loadSettings() {
+  document.getElementById("sheetUrl").value       = localStorage.getItem("etf_sheet_url") || "";
+  document.getElementById("anthropicKey").value   = localStorage.getItem("etf_api_key")   || "";
+  document.getElementById("rebalThreshold").value = localStorage.getItem("etf_rebal")      || "5";
+  document.getElementById("dropThreshold").value  = localStorage.getItem("etf_drop")       || "5";
+  CFG.rebalThreshold = parseFloat(localStorage.getItem("etf_rebal") || "5");
+  CFG.dropThreshold  = parseFloat(localStorage.getItem("etf_drop")  || "5");
+}
+function saveSettings() {
+  localStorage.setItem("etf_sheet_url", document.getElementById("sheetUrl").value.trim());
+  localStorage.setItem("etf_api_key",   document.getElementById("anthropicKey").value.trim());
+  localStorage.setItem("etf_rebal",     document.getElementById("rebalThreshold").value);
+  localStorage.setItem("etf_drop",      document.getElementById("dropThreshold").value);
+  CFG.rebalThreshold = parseFloat(document.getElementById("rebalThreshold").value);
+  CFG.dropThreshold  = parseFloat(document.getElementById("dropThreshold").value);
+  const b = document.getElementById("saveBanner");
+  b.classList.add("show"); setTimeout(()=>b.classList.remove("show"), 2500);
+}
+function toggleKey() {
+  const f = document.getElementById("anthropicKey");
+  f.type = f.type === "password" ? "text" : "password";
+}
+
+// ── Page Nav ───────────────────────────────────────────────────
+function showPage(name, tabEl) {
+  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+  document.querySelectorAll(".nav-tab").forEach(t=>t.classList.remove("active"));
+  document.getElementById("page-"+name).classList.add("active");
+  if (tabEl) tabEl.classList.add("active");
+  else {
+    const tabs = document.querySelectorAll(".nav-tab");
+    if (name==="settings") tabs[1].classList.add("active");
+    else tabs[0].classList.add("active");
+  }
+}
+
+// ── 所有資料從 Apps Script 一次取得 ──────────────────────────
+async function fetchAllData() {
+  const url = localStorage.getItem("etf_sheet_url");
+  if (!url) return null;
+  try {
+    const r = await fetch(url + "?t=" + Date.now()); // 防快取
+    const d = await r.json();
+    return d;
+  } catch(e) {
+    console.error("Apps Script API 失敗", e);
+    return null;
+  }
+}
+
+// ── Main Load ──────────────────────────────────────────────────
+async function loadData() {
+  const overlay = document.getElementById("loadingOverlay");
+  overlay.style.display = "flex";
+  document.getElementById("refreshBtn").disabled = true;
+  document.getElementById("loadingText").textContent = "正在從 Apps Script 取得資料...";
+
+  const data = await fetchAllData();
+  if (!data) {
+    document.getElementById("noConfigWarn").style.display = "block";
+    overlay.style.display = "none";
+    document.getElementById("refreshBtn").disabled = false;
+    return;
+  }
+  document.getElementById("noConfigWarn").style.display = "none";
+
+  holdings = data.holdings;
+  histData  = data.history ?? {};
+
+  if (data.settings) {
+    CFG.rebalThreshold = data.settings.rebalanceThreshold || CFG.rebalThreshold;
+    CFG.dropThreshold  = data.settings.dropThreshold      || CFG.dropThreshold;
+  }
+
+  // portfolio 直接用 Apps Script 算好的數據
+  portfolio = data.holdings.map(h => ({
+    ...h,
+    totalVal:  data.totalValue,
+    totalCost: data.totalCost,
+    prev:      h.prevPrice
+  }));
+
+  renderKPIs(); renderTable(); renderAlloc(); renderChart(chartType);
+  const now = new Date().toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  document.getElementById("lastUpdate").textContent = `更新於 ${now}`;
+  overlay.style.display = "none";
+  document.getElementById("refreshBtn").disabled = false;
+}
+
+// ── KPIs ───────────────────────────────────────────────────────
+function renderKPIs() {
+  const totalVal  = portfolio[0]?.totalVal  ?? 0;
+  const totalCost = portfolio[0]?.totalCost ?? 0;
+  const ret = totalCost > 0 ? (totalVal-totalCost)/totalCost*100 : 0;
+  const todayVal = portfolio.reduce((s,r)=>s+(r.price-(r.prevPrice??r.price))*r.shares, 0);
+  const prevTot  = portfolio.reduce((s,r)=>s+(r.prevPrice??r.price)*r.shares, 0);
+  const todayPct = prevTot > 0 ? todayVal/prevTot*100 : 0;
+  const alerts   = portfolio.filter(r=>Math.abs(r.drift)>=CFG.rebalThreshold||r.dayChg<=-CFG.dropThreshold);
+
+  document.getElementById("kpiTotal").textContent = `NT$${Math.round(totalVal).toLocaleString()}`;
+  const re=document.getElementById("kpiReturn");
+  re.textContent=`${ret>=0?"+":""}${ret.toFixed(2)}%`; re.className=`kpi-value ${ret>=0?"up":"down"}`;
+  document.getElementById("kpiReturnAmt").textContent=`${ret>=0?"+":""}NT$${Math.round(totalVal-totalCost).toLocaleString()}`;
+  const td=document.getElementById("kpiToday");
+  td.textContent=`${todayPct>=0?"+":""}${todayPct.toFixed(2)}%`; td.className=`kpi-value ${todayPct>=0?"up":"down"}`;
+  document.getElementById("kpiTodayAmt").textContent=`${todayPct>=0?"+":""}NT$${Math.round(todayVal).toLocaleString()}`;
+  const al=document.getElementById("kpiAlert");
+  if(alerts.length>0){
+    al.textContent=`${alerts.length} 項警示`; al.className="kpi-value down";
+    document.getElementById("kpiAlertSub").textContent="需要注意";
+    document.getElementById("alertBanner").classList.add("show");
+    document.getElementById("alertItems").textContent=alerts.map(a=>
+      `${a.symbol} ${Math.abs(a.drift)>=CFG.rebalThreshold?`偏離${a.drift.toFixed(1)}%`:`今日${a.dayChg.toFixed(2)}%`}`
+    ).join("　·　");
+  } else {
+    al.textContent="一切正常"; al.className="kpi-value up";
+    document.getElementById("kpiAlertSub").textContent="無需操作";
+    document.getElementById("alertBanner").classList.remove("show");
+  }
+}
+
+// ── Table ──────────────────────────────────────────────────────
+function renderTable() {
+  const mkTags = r=>[
+    Math.abs(r.drift)>=CFG.rebalThreshold?`<span class="tag tag-warn">! 再平衡</span>`:"",
+    r.dayChg<=-CFG.dropThreshold?`<span class="tag tag-drop">▼ 跌幅</span>`:""
+  ].filter(Boolean).join(" ");
+
+  document.getElementById("holdingsBody").innerHTML = portfolio.map(r=>{
+    const ia=Math.abs(r.drift)>=CFG.rebalThreshold||r.dayChg<=-CFG.dropThreshold;
+    const dc=Math.abs(r.drift)>=CFG.rebalThreshold?"#d97706":"#8896a5";
+    return `<tr class="${ia?"alert-row":""}">
+      <td><div class="etf-badge">${r.symbol}</div><div class="etf-sub">${r.name}</div>${mkTags(r)}</td>
+      <td style="color:#1a202c;font-weight:600">${r.price.toFixed(2)}</td>
+      <td style="color:${r.dayChg>=0?"#38a169":"#e53e3e"};font-weight:600">${r.dayChg>=0?"+":""}${r.dayChg.toFixed(2)}%</td>
+      <td style="color:${r.gainLoss>=0?"#38a169":"#e53e3e"};font-weight:600">${r.gainLoss>=0?"+":""}${r.gainLoss.toFixed(2)}%</td>
+      <td style="color:#1a202c">NT$${Math.round(r.value).toLocaleString()}</td>
+      <td><span style="color:${Math.abs(r.drift)>=CFG.rebalThreshold?"#d97706":"#1e56c0"};font-weight:700">${r.weight.toFixed(1)}%</span> <span style="color:#8896a5;font-size:11px">→${r.targetWeight}%</span></td>
+      <td style="color:${dc};font-weight:${Math.abs(r.drift)>=CFG.rebalThreshold?"700":"400"}">${r.drift>=0?"+":""}${r.drift.toFixed(1)}%</td>
+    </tr>`;
+  }).join("");
+
+  document.getElementById("holdingCards").innerHTML = portfolio.map(r=>{
+    const ia=Math.abs(r.drift)>=CFG.rebalThreshold||r.dayChg<=-CFG.dropThreshold;
+    return `<div class="h-card ${ia?"alert":""}">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="etf-badge">${r.symbol}</div>
+          <div><div style="font-size:13px;font-weight:600">${r.name}</div><div style="margin-top:3px">${mkTags(r)}</div></div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:20px;font-weight:700">${r.price.toFixed(2)}</div>
+          <div style="font-size:13px;font-weight:600;color:${r.dayChg>=0?"#38a169":"#e53e3e"}">${r.dayChg>=0?"+":""}${r.dayChg.toFixed(2)}%</div>
+        </div>
+      </div>
+      <div class="h-card-grid">
+        <div class="h-stat"><div class="h-stat-l">損益</div><div class="h-stat-v" style="color:${r.gainLoss>=0?"#38a169":"#e53e3e"}">${r.gainLoss>=0?"+":""}${r.gainLoss.toFixed(2)}%</div></div>
+        <div class="h-stat"><div class="h-stat-l">市值</div><div class="h-stat-v" style="font-size:12px">NT$${Math.round(r.value).toLocaleString()}</div></div>
+        <div class="h-stat"><div class="h-stat-l">配置/目標</div><div class="h-stat-v" style="color:${Math.abs(r.drift)>=CFG.rebalThreshold?"#d97706":"#1e56c0"}">${r.weight.toFixed(1)}%<span style="color:#8896a5;font-size:11px;font-weight:400"> /${r.targetWeight}%</span></div></div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+// ── Alloc ──────────────────────────────────────────────────────
+function renderAlloc() {
+  document.getElementById("actualBar").innerHTML=portfolio.map((r,i)=>
+    `<div class="alloc-seg" style="width:${r.weight.toFixed(1)}%;background:${COLORS[i%COLORS.length]}">${r.weight.toFixed(0)}%</div>`).join("");
+  document.getElementById("targetBar").innerHTML=portfolio.map((r,i)=>
+    `<div class="alloc-seg" style="width:${r.targetWeight}%;background:${COLORS[i%COLORS.length]}66">${r.targetWeight}%</div>`).join("");
+  document.getElementById("allocLegend").innerHTML=portfolio.map((r,i)=>
+    `<div class="legend-item"><div class="legend-dot" style="background:${COLORS[i%COLORS.length]}"></div>${r.symbol} ${r.weight.toFixed(1)}%</div>`).join("");
+}
+
+// ── Charts ─────────────────────────────────────────────────────
+function switchChart(type, btn) {
+  chartType = type;
+  document.querySelectorAll(".chart-tab").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  renderChart(type);
+}
+
+function getTotalValues(days) {
+  return days.map(d => ({
+    date: d.date,
+    total: Math.round(holdings.reduce((s,h) => {
+      const sym = h.symbol; // displaySymbol (無 .TW)
+      const hd  = (histData[sym]??[]).find(x=>x.date===d.date);
+      return s + (hd ? hd.close * h.shares : 0);
+    }, 0))
+  }));
+}
+
+function renderChart(type) {
+  if (chartInst) { chartInst.destroy(); chartInst=null; }
+  if (!portfolio.length) return;
+  const ctx = document.getElementById("mainChart").getContext("2d");
+  const gc="#f0f3f7", tc="#8896a5";
+
+  if (type==="week") {
+    // 近5個交易日
+    const baseDays = (histData[holdings[0]?.symbol]??[]).slice(-5);
+    const pts = getTotalValues(baseDays).filter(x=>x.total>0);
+    const labels=pts.map(x=>x.date), values=pts.map(x=>x.total);
+    const li=values.length-1;
+    chartInst = new Chart(ctx,{
+      type:"line", plugins:[ChartDataLabels],
+      data:{ labels, datasets:[{ label:"總市值", data:values,
+        borderColor:"#1e56c0", backgroundColor:"rgba(30,86,192,.07)",
+        borderWidth:2.5, fill:true, tension:0.35,
+        pointBackgroundColor:values.map((_,i)=>i===li?"#e53e3e":"#1e56c0"),
+        pointBorderColor:values.map((_,i)=>i===li?"#e53e3e":"#1e56c0"),
+        pointRadius:values.map((_,i)=>i===li?7:5),
+        datalabels:{ align:"top", anchor:"end",
+          backgroundColor:"rgba(235,244,255,.92)", borderRadius:4, color:"#1e56c0",
+          font:{size:10,weight:"bold"}, padding:{top:2,bottom:2,left:5,right:5},
+          formatter:v=>v.toLocaleString() }
+      }]},
+      options:{ responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{display:false},datalabels:{}},
+        layout:{padding:{top:32,right:12}},
+        scales:{
+          y:{ticks:{color:tc,font:{size:10},callback:v=>v.toLocaleString()},grid:{color:gc},border:{display:false}},
+          x:{ticks:{color:tc,font:{size:11}},grid:{display:false},border:{display:false}}
+        }}});
+
+  } else if (type==="month") {
+    // 近30日，取5個均勻分布的點
+    const baseDays = histData[holdings[0]?.symbol]??[];
+    if (!baseDays.length) return;
+    // 均勻取5點（包含第一和最後一天）
+    const total=baseDays.length;
+    const indices=[0, Math.floor(total*0.25), Math.floor(total*0.5), Math.floor(total*0.75), total-1];
+    const selectedDays = [...new Set(indices)].map(i=>baseDays[i]).filter(Boolean);
+    const pts = getTotalValues(selectedDays).filter(x=>x.total>0);
+    const labels=pts.map(x=>x.date), values=pts.map(x=>x.total);
+    const li=values.length-1;
+    chartInst = new Chart(ctx,{
+      type:"line", plugins:[ChartDataLabels],
+      data:{ labels, datasets:[{ label:"月均市值", data:values,
+        borderColor:"#7c3aed", backgroundColor:"rgba(124,58,237,.07)",
+        borderWidth:2.5, fill:true, tension:0.35,
+        pointBackgroundColor:values.map((_,i)=>i===li?"#e53e3e":"#7c3aed"),
+        pointBorderColor:values.map((_,i)=>i===li?"#e53e3e":"#7c3aed"),
+        pointRadius:values.map((_,i)=>i===li?7:5),
+        datalabels:{ align:"top", anchor:"end",
+          backgroundColor:"rgba(245,240,255,.92)", borderRadius:4, color:"#7c3aed",
+          font:{size:10,weight:"bold"}, padding:{top:2,bottom:2,left:5,right:5},
+          formatter:v=>v.toLocaleString() }
+      }]},
+      options:{ responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{display:false},datalabels:{}},
+        layout:{padding:{top:32,right:12}},
+        scales:{
+          y:{ticks:{color:tc,font:{size:10},callback:v=>v.toLocaleString()},grid:{color:gc},border:{display:false}},
+          x:{ticks:{color:tc,font:{size:11}},grid:{display:false},border:{display:false}}
+        }}});
+
+  } else {
+    // 個別 ETF 近5日漲跌%
+    const baseDays=(histData[holdings[0]?.symbol]??[]).slice(-5);
+    const labels=baseDays.map(d=>d.date);
+    const datasets=portfolio.map((r,i)=>{
+      const days=(histData[r.symbol]??[]).slice(-5);
+      const pcts=days.map((d,idx)=>{
+        if(idx===0)return 0;
+        const p=days[idx-1].close;
+        return p>0?parseFloat(((d.close-p)/p*100).toFixed(2)):0;
+      });
+      return { label:r.symbol, data:pcts,
+        borderColor:COLORS[i%COLORS.length], backgroundColor:"transparent",
+        borderWidth:2, pointRadius:0, tension:0.35, datalabels:{display:false} };
+    });
+    chartInst = new Chart(ctx,{
+      type:"line", plugins:[ChartDataLabels],
+      data:{ labels, datasets },
+      options:{ responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{labels:{color:tc,boxWidth:12,font:{size:11}}},datalabels:{display:false}},
+        scales:{
+          y:{ticks:{color:tc,font:{size:10},callback:v=>v+"%"},grid:{color:gc},border:{display:false}},
+          x:{ticks:{color:tc,font:{size:11}},grid:{display:false},border:{display:false}}
+        }}});
+  }
+}
+
+// ── AI ─────────────────────────────────────────────────────────
+async function runAI() {
+  const sheetUrl = localStorage.getItem("etf_sheet_url");
+  if (!sheetUrl) {
+    alert("請先在「⚙ 設定」頁面填入 Apps Script URL");
+    showPage("settings"); return;
+  }
+  const btn = document.getElementById("aiBtn");
+  btn.disabled = true; btn.textContent = "✦ 分析中...";
+  document.getElementById("aiContent").innerHTML = `<div style="text-align:center;padding:20px 0;color:#8896a5">AI 正在分析你的投資組合，請稍候...</div>`;
+
+  const r0 = portfolio[0];
+  const totalVal  = r0?.totalVal  ?? 0;
+  const totalCost = r0?.totalCost ?? 0;
+  const ret = totalCost > 0 ? (totalVal - totalCost) / totalCost * 100 : 0;
+  const alerts = portfolio.filter(r => Math.abs(r.drift) >= CFG.rebalThreshold || r.dayChg <= -CFG.dropThreshold);
+
+  const prompt = `你是專業 ETF 投資組合監控 AI，請用繁體中文回應。
+
+今日（${new Date().toLocaleDateString("zh-TW")}）：
+總市值 NT$${Math.round(totalVal).toLocaleString()} | 總損益 ${ret >= 0 ? "+" : ""}${ret.toFixed(2)}%
+
+各 ETF：
+${portfolio.map(r => `• ${r.name}(${r.symbol})：現價 ${r.price.toFixed(2)} | 今日 ${r.dayChg >= 0 ? "+" : ""}${r.dayChg.toFixed(2)}% | 比例 ${r.weight.toFixed(1)}%→目標${r.targetWeight}%（偏離${r.drift >= 0 ? "+" : ""}${r.drift.toFixed(1)}%）| 損益 ${r.gainLoss >= 0 ? "+" : ""}${r.gainLoss.toFixed(2)}%`).join("\n")}
+
+警示：${alerts.length > 0 ? alerts.map(a => a.name).join("、") : "無"} | 再平衡門檻 ${CFG.rebalThreshold}% | 跌幅門檻 ${CFG.dropThreshold}%
+
+請用 JSON 回應（不加 markdown）：
+{"summary":"今日表現摘要2句","rebalanceActions":[{"symbol":"代號","name":"名稱","type":"buy|sell|hold","detail":"說明","amount":"股數與金額"}],"newETFSuggestions":[{"symbol":"代號","name":"名稱","category":"分類","yield":"殖利率","freq":"配息","return1y":"近1年報酬","reason":"推薦理由"}],"aiAnalysis":"AI綜合分析3-5句"}`;
+
+  try {
+    // 用 GET 傳遞 prompt（Apps Script doGet 無法接收 POST body）
+    const encoded = encodeURIComponent(JSON.stringify({ prompt }));
+    const aiUrl   = sheetUrl + "?action=ai&payload=" + encoded + "&t=" + Date.now();
+    const res     = await fetch(aiUrl);
+    const data    = await res.json();
+    if (!data.ok) throw new Error(data.error ?? "AI 回傳錯誤");
+    renderAI(data.result);
+    document.getElementById("aiSub").textContent = `分析時間：${new Date().toLocaleTimeString("zh-TW")}`;
+  } catch(e) {
+    document.getElementById("aiContent").innerHTML = `<div style="color:#e53e3e;font-size:13px;padding:12px">分析失敗：${e.message}</div>`;
+  }
+  btn.disabled = false; btn.textContent = "✦ 重新分析";
+}
+
+function renderAI(ai) {
+  const BG={buy:"#d1fae5",sell:"#fef3c7",hold:"#f3f4f6"};
+  const FC={buy:"#065f46",sell:"#92400e",hold:"#6b7280"};
+  const LB={buy:"▲ 加碼",sell:"▼ 減碼",hold:"⏸ 觀察"};
+  const AC={buy:"#38a169",sell:"#d97706",hold:"#8896a5"};
+
+  const actionCards=(ai.rebalanceActions??[]).map(a=>`
+    <div class="ai-card">
+      <span class="ai-badge" style="background:${BG[a.type]??BG.hold};color:${FC[a.type]??FC.hold}">${LB[a.type]??"觀察"}</span>
+      <div class="ai-sym">${a.symbol}</div>
+      <div class="ai-name-s">${a.name}</div>
+      <div class="ai-detail">${a.detail}</div>
+      <div class="ai-amt" style="color:${AC[a.type]??AC.hold}">${a.amount}</div>
+    </div>`).join("");
+
+  const newEtfs=(ai.newETFSuggestions??[]).map(e=>`
+    <div class="new-etf-card">
+      <span style="font-size:10px;font-weight:700;background:#f5f0ff;color:#7c3aed;padding:2px 8px;border-radius:4px">${e.category}</span>
+      <div style="font-size:15px;font-weight:800;color:#7c3aed;margin:8px 0 2px">${e.symbol}</div>
+      <div style="font-size:11px;color:#8896a5;margin-bottom:8px">${e.name}</div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px"><span style="color:#8896a5">殖利率</span><span style="font-weight:600">${e.yield}</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px"><span style="color:#8896a5">配息</span><span style="font-weight:600">${e.freq}</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:12px"><span style="color:#8896a5">近1年報酬</span><span style="color:#38a169;font-weight:600">${e.return1y}</span></div>
+      <div style="font-size:12px;color:#7c3aed;margin-top:8px;padding-top:8px;border-top:1px solid #ede9fe;line-height:1.5">${e.reason}</div>
+    </div>`).join("");
+
+  document.getElementById("aiContent").innerHTML=`
+    <div style="font-size:14px;color:#2d3748;line-height:1.7;padding:14px 16px;background:#fff;border-radius:8px;border-left:3px solid #1e56c0;margin-bottom:16px">${ai.summary??""}</div>
+    ${actionCards?`<div style="font-size:12px;font-weight:700;color:#8896a5;text-transform:uppercase;letter-spacing:.6px;margin-bottom:10px">現有標的操作建議</div><div class="ai-cards">${actionCards}</div>`:""}
+    ${newEtfs?`<div style="font-size:12px;font-weight:700;color:#8896a5;text-transform:uppercase;letter-spacing:.6px;margin:16px 0 10px">AI 推薦補充標的</div><div class="new-etf-cards">${newEtfs}</div>`:""}
+    <div style="background:#fff;border-radius:8px;padding:14px 16px;border-left:3px solid #7c3aed;font-size:14px;line-height:1.8;color:#2d3748;margin-top:16px">${(ai.aiAnalysis??"").replace(/\n/g,"<br>")}</div>`;
+}
+
+// ── Boot ───────────────────────────────────────────────────────
+window.onload = () => {
+  loadSettings();
+  const hasUrl = localStorage.getItem("etf_sheet_url");
+  document.getElementById("loadingOverlay").style.display = "none";
+  if (hasUrl) loadData();
+  else {
+    document.getElementById("noConfigWarn").style.display = "block";
+    document.getElementById("loadingOverlay").style.display = "none";
+  }
+};
+</script>
+</body>
+</html>
